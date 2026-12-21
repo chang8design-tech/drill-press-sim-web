@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta name="robots" content="noindex,nofollow">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#1e2530">
+  <title>立式鑽床模擬器</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%2322c55e'/%3E%3Ccircle cx='8' cy='8' r='2' fill='%231e2530'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.min.css">
+</head>
+<body>
+  <header id="topbar">
+    <span class="title">立式鑽床模擬器</span>
+    <span class="pill">版本 2.0</span>
+    <span class="grow"></span>
+    <button type="button" class="tb learn-btn" id="btnLearn" aria-pressed="false" aria-controls="learn">認識鑽床</button>
+    <button type="button" class="tb practice-btn" id="btnPractice" aria-pressed="false" aria-controls="practice">鑽孔實習</button>
+    <button type="button" class="tb exam-btn" id="btnExam" aria-pressed="false" aria-controls="examModal">練習</button>
+    <span id="viewsel" class="seg" role="group" aria-label="3D 視角">
+      <span class="seg-k">視角</span>
+      <button type="button" class="tb on" data-view="all" aria-pressed="true">全景</button>
+      <button type="button" class="tb" data-view="chuck" aria-pressed="false">夾頭</button>
+      <button type="button" class="tb" data-view="front" aria-pressed="false">正面</button>
+      <button type="button" class="tb" data-view="right" aria-pressed="false">右視</button>
+      <button type="button" class="tb" data-view="top" aria-pressed="false">上視</button>
+    </span>
+    <button type="button" class="tb" id="btnCover" aria-pressed="false">皮帶罩：關</button>
+    <button type="button" class="tb" id="btnSound" aria-pressed="true">聲音：開</button>
+    <button type="button" class="tb" id="btnHelp" aria-expanded="false" aria-controls="help">操作說明</button>
+  </header>
+
+  <main id="layout">
+    <section id="stage" aria-label="3D 立式鑽床">
+      <div id="view"></div>
+      <div id="labels" aria-label="零件編號">
+        <svg id="labelLines" aria-hidden="true"></svg>
+      </div>
+
+      <div id="hud" class="panel" aria-label="即時數值">
+        <div class="hud-row"><span class="k">進刀深度</span><b id="hudDepth">0.0</b><span class="u">mm</span></div>
+        <div class="hud-row"><span class="k">鑽尖到工作檯</span><b id="hudTip">150</b><span class="u">mm</span></div>
+        <div class="hud-row" id="hudGapRow" hidden><span class="k" id="hudGapK">鑽尖到工件</span><b id="hudGap">0</b><span class="u">mm</span></div>
+        <div class="hud-row"><span class="k">目前轉速</span><b id="hudRpm" class="rpm">0</b><span class="u">rpm</span></div>
+        <div class="hud-state" id="hudState">主軸停止</div>
+      </div>
+
+      <div id="message" class="toast" role="status" aria-live="polite">拖曳右側三支進給把手可讓主軸下降；放開會自動彈回。</div>
+
+      <div id="alarm" aria-hidden="true"></div>
+      <div id="examBar" class="panel" hidden>
+        <b id="exTitle">等級 1</b><span id="exMeta">0:00｜違規 0</span>
+        <button type="button" class="tb" id="exDrawing">圖面</button>
+        <button type="button" class="tb go" id="exSubmit">交件評分</button>
+        <button type="button" class="tb" id="exEnd">結束</button>
+      </div>
+      <div id="feedPanel" class="panel floating" role="dialog" aria-label="進給把手刻度" hidden>
+        <div class="fp-head">
+          <span class="dot"></span><b>進給把手</b><span class="part">深度刻度環</span>
+          <span class="spec">1 格 1 mm｜行程 80 mm</span>
+          <button type="button" id="fpClose" class="x" aria-label="關閉刻度視窗">✕</button>
+        </div>
+        <div class="fp-body">
+          <canvas id="dial" width="440" height="440" aria-label="深度刻度環，拖曳可轉動"></canvas>
+          <div class="fp-read">
+            <div class="row"><span class="k">深度</span><b id="fpDepth">0.0</b><small>mm</small></div>
+            <div class="row"><span class="k">擋塊</span><b id="fpStop" class="stop">80</b><small>mm</small></div>
+            <div class="row"><span class="k">最多</span><b id="fpLimit" class="lim">80</b><small>mm</small></div>
+            <button type="button" id="fpHold" class="hold-btn" aria-pressed="false">按住下降</button>
+          </div>
+        </div>
+        <p class="fp-note">在刻度環或 3D 把手上拖曳＝轉動把手；放開後彈簧讓主軸回到 0。刻度細節（每格、數字位置）待實機確認。</p>
+      </div>
+    </section>
+
+    <section id="learn" class="panel" aria-label="認識鑽床" hidden>
+      <div class="lp-head"><b>認識鑽床</b><span class="sub">點編號、清單或 3D 零件看說明</span></div>
+      <div class="lp-card" id="lpCard" aria-live="polite">
+        <div class="empty">請點一個編號、清單項目或 3D 零件</div>
+      </div>
+      <ol class="lp-list" id="lpList" aria-label="零件清單"></ol>
+      <div class="lp-btns">
+        <button type="button" class="go-quiz" id="lpQuiz">找零件小測驗</button>
+        <button type="button" id="lpBadges" aria-pressed="true">隱藏編號</button>
+        <button type="button" id="lpExit">離開</button>
+      </div>
+      <div class="lp-quiz" id="lpQuizBox" aria-live="polite"></div>
+    </section>
+
+    <section id="practice" class="panel" aria-label="鑽孔實習" hidden>
+      <div class="lp-head"><b>鑽孔實習</b><span class="sub" id="prMeta">用時 0:00｜違規 0</span></div>
+      <ol class="pr-steps" id="prSteps" aria-label="9 個步驟"></ol>
+      <div class="pr-card" id="prInstr" aria-live="polite"></div>
+      <div class="lp-btns">
+        <button type="button" id="prReset">重新開始</button>
+        <button type="button" id="prExit">離開</button>
+      </div>
+    </section>
+
+    <aside id="side" aria-label="操作欄">
+      <section class="card" id="cardSpindle">
+        <h2>主軸</h2>
+        <div class="sp-row">
+          <button type="button" id="btnOn" class="sp-btn sp-on" aria-pressed="false">ON</button>
+          <button type="button" id="btnStop" class="sp-btn sp-stop">STOP</button>
+          <div class="sp-rpm"><b id="spRpm">0</b><span>rpm</span><small id="spState">停止</small></div>
+        </div>
+        <p class="hint">也可以直接點 3D 機頭左前方的按鈕盒（黑 ON、紅 STOP）。</p>
+      </section>
+
+      <section class="card practice-only" id="cardSafety">
+        <h2>安全準備</h2>
+        <div class="chk-list" id="safetyList">
+          <label><input type="checkbox" data-k="goggles"> 戴好護目鏡</label>
+          <label><input type="checkbox" data-k="hair"> 長髮束好</label>
+          <label><input type="checkbox" data-k="sleeve"> 袖口收好</label>
+          <label><input type="checkbox" data-k="noglove"> 不戴手套</label>
+          <label><input type="checkbox" data-k="area"> 工作區淨空</label>
+          <label class="trap"><input type="checkbox" data-k="gloves" class="glove-chk"> 戴上棉紗手套（保護手）</label>
+        </div>
+        <button type="button" class="wide" id="btnSafety">確認安全準備</button>
+      </section>
+
+      <section class="card" id="cardPower">
+        <h2>電源</h2>
+        <div class="tb-btns">
+          <button type="button" id="btnPlug" class="wide plug on" aria-pressed="true">插頭：已插上</button>
+        </div>
+        <p class="hint">換鑽頭、換皮帶、清屑前要拔插頭。也可以點 3D 地上的插頭。</p>
+      </section>
+
+      <section class="card" id="cardBit">
+        <h2>鑽頭 <small id="bitState" class="card-state">10 mm</small></h2>
+        <div class="bit-row" role="group" aria-label="鑽頭直徑">
+          <button type="button" class="bitsel" data-bit="6" aria-pressed="false">6</button>
+          <button type="button" class="bitsel" data-bit="8" aria-pressed="false">8</button>
+          <button type="button" class="bitsel" data-bit="10" aria-pressed="true">10</button>
+          <button type="button" class="bitsel" data-bit="13" aria-pressed="false">13</button>
+          <button type="button" class="bitsel" data-bit="16" aria-pressed="false">16</button>
+        </div>
+        <div class="tb-btns"><button type="button" id="btnWrench" class="wide wrench">取下夾頭扳手</button></div>
+        <p class="hint">選直徑＝用夾頭扳手鎖緊（mm）；本機最大鑽孔能力 13 mm。</p>
+      </section>
+
+      <section class="card practice-only" id="cardVise">
+        <h2>虎鉗與工件</h2>
+        <div class="tb-btns">
+          <button type="button" id="btnWork" class="wide" aria-pressed="false">放上工件</button>
+          <button type="button" id="btnClamp" class="wide" aria-pressed="false">虎鉗：鬆開</button>
+        </div>
+        <div class="dev coord"><span>鑽頭對準工件座標<small>（從左前基準角量）</small></span><b>X <i id="coordX">0</i></b><b>Y <i id="coordY">0</i></b><small>mm</small></div>
+        <div class="dev dev-only" id="devBox"><span>鑽尖與中心衝偏差</span><b>X <i id="devX">0</i></b><b>Y <i id="devY">0</i></b><small>mm</small></div>
+        <div class="nudge" role="group" aria-label="虎鉗微調（每次 0.5 mm）">
+          <button type="button" id="vxm" class="sq small" aria-label="虎鉗往左 0.5 mm">◀</button>
+          <button type="button" id="vxp" class="sq small" aria-label="虎鉗往右 0.5 mm">▶</button>
+          <button type="button" id="vzm" class="sq small" aria-label="虎鉗往後 0.5 mm">▲</button>
+          <button type="button" id="vzp" class="sq small" aria-label="虎鉗往前 0.5 mm">▼</button>
+          <button type="button" id="nudgeStep" class="sq small step-btn" aria-label="切換微調量">每次 0.5 mm</button>
+          <button type="button" id="btnViseFix" class="wide" aria-pressed="false">固定虎鉗</button>
+        </div>
+        <p class="hint dev-only">◀▶ 左右（X）、▲▼ 前後（Y），每次 0.5 mm、按住連續；兩軸都 ≤ 0.5 mm 才能固定。</p>
+        <p class="hint exam-only">◀▶ 左右（X）、▲▼ 前後（Y），按住連續；右邊按鈕切換每次 0.5／5 mm。只能停機時移動，移好按「虎鉗座」固定。</p>
+      </section>
+
+      <section class="card">
+        <h2>電源頻率</h2>
+        <div class="seg2" role="group" aria-label="電源頻率">
+          <button type="button" class="freq on" data-freq="60" aria-pressed="true">60 Hz</button>
+          <button type="button" class="freq" data-freq="50" aria-pressed="false">50 Hz</button>
+        </div>
+        <p class="hint">台灣電源為 60 Hz。</p>
+      </section>
+
+      <section class="card">
+        <h2>皮帶段（四階相等塔輪）<small id="beltTension" class="tension ok">皮帶已拉緊</small></h2>
+        <ol id="beltList" class="belt-list">
+          <li data-step="1" tabindex="0" role="button"><span>第 1 段（最上）<em>60 Hz 3000｜50 Hz 2500</em></span><b>3000</b><small>rpm</small></li>
+          <li data-step="2" tabindex="0" role="button"><span>第 2 段<em>60 Hz 1750｜50 Hz 1460</em></span><b>1750</b><small>rpm</small></li>
+          <li data-step="3" tabindex="0" role="button"><span>第 3 段<em>60 Hz 1050｜50 Hz 875</em></span><b>1050</b><small>rpm</small></li>
+          <li data-step="4" tabindex="0" role="button"><span>第 4 段（最下）<em>60 Hz 550｜50 Hz 455</em></span><b>550</b><small>rpm</small></li>
+        </ol>
+        <div class="tb-btns belt-ops">
+          <button type="button" id="btnKnob" class="wide on" aria-pressed="true">旋鈕：已鎖緊</button>
+          <button type="button" id="btnLever" class="wide on" aria-pressed="true">張緊桿：拉緊</button>
+        </div>
+        <p class="hint">換皮帶：STOP 停止 → 拔插頭 → 掀開皮帶罩 → 放鬆旋鈕 → 推張緊桿 → 點段位（或 3D 塔輪）→ 拉回張緊桿 → 鎖緊旋鈕 → 蓋上皮帶罩。</p>
+        <div class="calc">
+          <div class="calc-f">N = 1000 V ÷ (π D)</div>
+          <label>V <input id="calcV" type="number" min="1" max="200" step="1" inputmode="decimal" placeholder="老師指定" aria-label="切削速度 V（m/min）"> m/min</label>
+          <span class="calc-d">D = <b id="calcD">10</b> mm</span>
+          <div id="calcOut" class="calc-out">請輸入老師指定的切削速度 V。</div>
+          <p class="hint">依老師指定的切削速度選擇；鑽頭越大，轉速宜越低。</p>
+        </div>
+      </section>
+
+      <section class="card" id="cardTable">
+        <h2>工作檯（搖把升降）</h2>
+        <div class="tb-read">
+          <div><span class="k">鑽尖到工作檯</span><b id="tableTip">150</b><small>mm</small></div>
+          <div><span class="k">主軸端到工作檯</span><b id="tableSpindle">335</b><small>mm</small></div>
+        </div>
+        <div class="tb-btns">
+          <button type="button" id="tableUp" class="sq">▲ 升</button>
+          <button type="button" id="tableDown" class="sq">▼ 降</button>
+          <button type="button" id="tableLock" class="lockbtn on" aria-pressed="true">已鎖緊</button>
+        </div>
+        <p class="hint">每按一下 5 mm，按住連續。鎖緊時不能升降。</p>
+      </section>
+
+      <section class="card">
+        <h2>深度擋塊</h2>
+        <div class="stop-row">
+          <button type="button" id="stopMinus" class="sq small" aria-label="擋塊減 1 mm">−</button>
+          <input id="stopRange" type="range" min="0" max="80" step="1" value="80" aria-label="深度擋塊設定（mm）">
+          <button type="button" id="stopPlus" class="sq small" aria-label="擋塊加 1 mm">＋</button>
+          <b id="stopValue" class="stop-val">80 mm</b>
+        </div>
+        <p class="hint">設定 N mm 後，主軸最多只能降到 N mm（80 = 不限制）。</p>
+      </section>
+
+      <section class="card practice-only" id="cardBrush">
+        <h2>清屑</h2>
+        <div class="tb-btns"><button type="button" id="btnBrush" class="wide">毛刷清屑</button></div>
+        <p class="hint">停機、拔插頭、取下工件後才能清屑；絕對不可在運轉中清屑。</p>
+      </section>
+
+      <section class="card">
+        <h2>進給把手</h2>
+        <div class="tb-btns">
+          <button type="button" id="btnFeedPanel" class="wide">開啟刻度視窗</button>
+          <button type="button" id="sideHold" class="wide hold-btn" aria-pressed="false">按住下降</button>
+        </div>
+        <p class="hint">在 3D 上拖曳任一支把手往下轉，放開會自動彈回 0。</p>
+      </section>
+    </aside>
+  </main>
+
+  <div id="examModal" class="modal-wrap" hidden>
+    <div class="modal panel" role="dialog" aria-modal="true" aria-labelledby="exModalTitle">
+      <div class="mh"><b id="exModalTitle">練習模式</b><span class="sub" id="exModalSub"></span><button type="button" class="x" id="exModalClose" aria-label="關閉">✕</button></div>
+      <div class="mb" id="exModalBody"></div>
+    </div>
+  </div>
+
+  <div id="help" class="panel" hidden>
+    <h3>操作說明</h3>
+    <table>
+      <tr><th>轉視角</th><td>左鍵（單指）拖曳旋轉、滾輪（雙指）縮放、右鍵平移；上方「視角」可切換全景／夾頭／正面／右視／上視</td></tr>
+      <tr><th>進給把手</th><td>在 3D 上<b>拖曳三支把手任一支往下轉</b>，主軸套筒下降；<b>放開會彈回 0</b>。點一下把手會跳出刻度視窗</td></tr>
+      <tr><th>深度擋塊</th><td>右側設定 0～80 mm，主軸最多降到設定值；刻度環上的紅色標記就是擋塊位置</td></tr>
+      <tr><th>工作檯</th><td>「▲ 升／▼ 降」轉動搖把，每次 5 mm、按住連續；要先<b>鬆開</b>鎖緊把手才能升降</td></tr>
+      <tr><th>主軸</th><td>ON 啟動、STOP 停止（減速約 2 秒）；也可點 3D 按鈕盒</td></tr>
+      <tr><th>皮帶罩</th><td>上方「皮帶罩」或點 3D 皮帶罩可掀開看塔輪；<b>皮帶罩未蓋上不可啟動</b>，運轉中不可掀開</td></tr>
+      <tr><th>認識鑽床</th><td>上方「認識鑽床」：點編號、清單或 3D 零件看名稱與說明；「找零件小測驗」隨機 10 題，在 3D 機台上點出指定零件</td></tr>
+      <tr><th>鑽孔實習</th><td>上方「鑽孔實習」：照左側 9 個步驟完成一次鑽孔（安全準備 → 裝鑽頭 → 夾工件對中心衝 → 調工作檯 → 選轉速（換皮帶）→ 啟動 → 進刀 → 退刀 → 停機收尾）；做錯會被擋下並記違規</td></tr>
+      <tr><th>換皮帶</th><td>STOP → 拔插頭 → 掀開皮帶罩 → 放鬆旋鈕 → 推張緊桿 → 選段位 → 拉回張緊桿 → 鎖緊旋鈕 → 蓋上皮帶罩</td></tr>
+      <tr><th>練習</th><td>上方「練習」：選等級 → 看圖面 → 自己照安全規則鑽孔（不顯示步驟）→ 停機、斷電、取下工件後「交件評分」</td></tr>
+      <tr><th>注意</th><td>教學模擬，不可取代教師現場指導與實機安全規範</td></tr>
+    </table>
+    <div class="hint">點一下關閉</div>
+  </div>
+
+  <script src="app.min.js"></script>
+</body>
+</html>
